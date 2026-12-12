@@ -41,7 +41,7 @@
 <div class="sc" id="s-photo">
  <h2>Your photo</h2>
  <div id="p-up">
-  <p class="sub">Any photo with your face works. Group photos are fine, we'll find everyone. The photo stays on your phone. Only the faces you pick are sent.</p>
+  <p class="sub">Any photo with your face works. Group photos are fine, we'll find everyone. Pets are welcome too. The photo stays on your phone. Only the faces you pick are sent.</p>
   <div class="card center" style="border:2px dashed #b9b59f;padding:30px 12px">
    <div style="font-size:2.4rem">&#128247;</div>
    <label class="btn pick">Take a photo now<input type="file" id="cam" accept="image/*" capture="user"></label>
@@ -59,13 +59,17 @@
   <div id="p-facesbusy" class="err"></div>
   <button class="btn" id="seesand" data-act="showSand">Use this photo</button>
   <p class="dim center" style="margin:6px 0 0">Your sand drawing is made while you carry on. It shows up on your page in a moment.</p>
+  <button class="link" data-act="spotMode">A pet, or none of these? Pick the spot myself</button>
   <button class="link" data-act="photoUp">Use a different photo</button>
  </div>
  <div id="p-none" style="display:none">
-  <div class="notice warn"><b>We couldn't find a face in that photo.</b><br>We can still draw what's in the middle of it, or you can try a different one.</div>
+  <p class="sub" id="spot-sub"></p>
+  <div class="photo spotbox" id="spotphoto"></div>
+  <div class="sizer"><span>Smaller</span><input type="range" id="spotsize" min="12" max="100" value="62" aria-label="Circle size"><span>Bigger</span></div>
   <div id="p-noneerr" class="err"></div>
-  <button class="btn" data-act="useMiddle">Draw the middle of the photo</button>
-  <button class="btn sec" data-act="photoUp">Use a different photo</button>
+  <button class="btn" data-act="useSpot">Use this photo</button>
+  <p class="dim center" style="margin:6px 0 0">Your sand drawing is made while you carry on. It shows up on your page in a moment.</p>
+  <button class="link" data-act="photoUp">Use a different photo</button>
  </div>
  <div id="p-sand" style="display:none">
   <h3 style="margin-top:2px">Here's how you'll look in sand</h3>

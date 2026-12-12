@@ -46,3 +46,18 @@ def test_blank_image():
     b = io.BytesIO(); Image.new('RGB', (600, 600), (232, 220, 184)).save(b, 'JPEG')
     r = face_art.face_strokes(b.getvalue())
     assert r['ok'] is False and r['strokes'] == []
+
+
+def test_a_pet_under_the_landmarks_is_not_a_face():
+    """The landmark model fits a 'face' onto a dog; the skin check must turn it away so the photo's subject is drawn."""
+    import numpy as np
+    from server import face_art as FA
+    H = W = 200
+    L = np.array([[60, 60], [140, 60], [140, 150], [60, 150], [100, 100]], float)
+    def maps(bg, skin):
+        c = np.zeros((6, H, W), np.float32); c[0] = bg; c[3] = skin; c[5] = 1 - bg - skin; return c
+    assert FA.looks_human(maps(0.02, 0.85), L)            # a person
+    assert FA.looks_human(maps(0.03, 0.58), L)            # a person with a beard or glasses
+    assert not FA.looks_human(maps(0.85, 0.02), L)        # the chihuahua: background under the "face"
+    assert not FA.looks_human(maps(0.10, 0.10), L)        # something else entirely
+    assert not FA.looks_human(maps(0.02, 0.85), np.array([[500, 500], [600, 500], [600, 600]], float))   # off the picture

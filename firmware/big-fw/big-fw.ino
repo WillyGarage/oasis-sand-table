@@ -1,4 +1,6 @@
-/* Oasis 36-inch (coffee table) firmware: big-fw 2.9 - 2026-11-26 (slow spinning light in a guest's colour: /ledfx).
+/* Oasis 36-inch (coffee table) firmware: big-fw 3.0 - 2026-12-02 (stall alarm: radius free values re-measured in sand; a reading
+ *   counts only while BOTH motors hold their speed).
+ * 2.9 - 2026-11-26 (slow spinning light in a guest's colour: /ledfx).
  * 2.8 - 2026-11-25 (centre touch from far out: wider edge search; fault 5 watchdog; outer limit 381 mm).
  * Board: "Oasis Side/Coffee Table MAIN PCB V0.6", ESP32-S3, two TMC2209 step/direction motor drivers.
  * The bench firmware (firmware/big-bench, v0.6: pins, guards, limits; see firmware-notes/big-qualification.md) plus the
@@ -174,13 +176,17 @@ volatile float curV[2] = {0, 0};             // present speed of each motor, ste
 // With the carriage at 44,000 steps the arm read 13% lower. Two real arm stalls read 73% (8,000 steps/s, carriage 12,000)
 // and 63% (4,000 steps/s, carriage 44,000) of the free value for their speed and radius. Both drivers also report about 2
 // for part of every electrical cycle even when free, so readings of 4 or less are ignored.
-const float SGV[7] = {2000, 3000, 4000, 6000, 8000, 12000, 16000}, SGE[7] = {96, 120, 150, 207, 247, 290, 325};
+// Radius free values: bench values to 8,000 steps/s; 12,000 and 16,000 re-measured in sand while drawing (3.0, 2026-12-02: 12
+// geometric layers, 2,980 readings; medians 262 at 10-12k, 286 at 12-14k, 314 at 14-16k steps/s). The bench's 290 and 325 sat
+// 5-6% above real running, so ordinary drawing at ~10,000 steps/s averaged 83-88% and tripped the 85% line 13 times in one night
+// with the counters always on the pattern (no lost steps).
+const float SGV[7] = {2000, 3000, 4000, 6000, 8000, 12000, 16000}, SGE[7] = {96, 120, 150, 207, 247, 272, 316};
 // Arm at IRUN 20 (1.2 A), measured 2026-11-22 at five radii, both directions: 115, 146, 200, 238 at 3,000 to 8,000 steps/s with
 // the carriage at 12,000; 3% lower at 30,000, 9% at 44,000, 13 to 15% at 52,000 and 56,000. Lowest single free reading: 78%
 // of the value for its speed and radius, most above 87%.
 const float SGA[7] = {92, 115, 146, 200, 238, 280, 313};
 #define SGAVG 16
-float sgRatio[2][SGAVG]; volatile float sgLast[2] = {0, 0};
+float sgRatio[2][SGAVG]; volatile float sgLast[2] = {0, 0}; float sgPrev[2] = {0, 0};
 volatile int sgPct[2] = {85, 85}, sgNeed = 8; volatile float sgVmin = 3000; int sgHits[2] = {0, 0};
 // Qualified limits (2026-11-22): the radius never lost position up to 16,000 steps/s and 400,000 steps/s^2; the arm was
 // fine to 16,000 steps/s but lost position starting at 200,000 steps/s^2 near the centre and at 50,000 far out.
@@ -479,7 +485,12 @@ void sgTask(void*) {
     if (!moveRun) continue;
     if (sgN < SGN) { SgS& g = sgs[sgN]; g.i = i; g.vr = sp[0]; g.va = sp[1]; g.sr = ok[0] ? (int)v[0] : -1; g.sa = ok[1] ? (int)v[1] : -1; sgN++; }
     for (int m = 0; m < 2; m++) {
-      bool cruise = sp[m] >= sgVmin && fabsf(sp2[m] - sp[m]) < 0.03f * sp[m];
+      // 3.0: both motors must hold their speed, across this read and since the last one (~12 ms): the arm alarm tripped while the
+      // radius motor braked hard from its 16,000 cap, and the radius alarm while speeding up; the coupling carries one motor's
+      // acceleration load into the other. A stalled motor holds its commanded speed, so real stalls are still seen.
+      int o = 1 - m;
+      bool steadyO = sp[o] < 500 || (fabsf(sp2[o] - sp[o]) < 0.03f * sp[o] && fabsf(sp[o] - sgPrev[o]) < 0.05f * sp[o]);
+      bool cruise = sp[m] >= sgVmin && fabsf(sp2[m] - sp[m]) < 0.03f * sp[m] && fabsf(sp[m] - sgPrev[m]) < 0.05f * sp[m] && steadyO;
       if (!sgPct[m] || !cruise) { sgHits[m] = 0; continue; }
       if (!ok[m] || v[m] <= 4) continue;                                      // no reading, or the once-per-cycle blank
       // Average of the last sgNeed readings, each as a fraction of the free value for this speed (and radius, for the arm).
@@ -495,6 +506,7 @@ void sgTask(void*) {
         if (sum / n < sgPct[m] * 0.01f && !softStop) { fault = 2 + m; softStop = true; }
       }
     }
+    sgPrev[0] = sp2[0]; sgPrev[1] = sp2[1];
     vTaskDelay(pdMS_TO_TICKS(8));
   }
 }
@@ -563,7 +575,7 @@ String pinsList(uint64_t m) {
   return s + "]";
 }
 void hStatus() {
-  String s = "{\"fw\":\"big-fw 2.9\",\"up_s\":" + String(millis() / 1000) + ",\"ip\":\"" + WiFi.localIP().toString() +
+  String s = "{\"fw\":\"big-fw 3.0\",\"up_s\":" + String(millis() / 1000) + ",\"ip\":\"" + WiFi.localIP().toString() +
              "\",\"rssi\":" + WiFi.RSSI() + ",\"led_pin\":" + ledPin + ",\"led_n\":" + ledN + ",\"driven\":" + pinsList(driven) +
              ",\"pulse\":{\"run\":" + (pulseRun ? 1 : 0) + ",\"step\":" + pStep + ",\"dir\":" + pDir + ",\"dv\":" + pDv +
              ",\"n\":" + pN + ",\"hz\":" + String(pHz, 0) + ",\"done\":" + String((int32_t)pulseDone) + ",\"until\":" + pUntil + ",\"hit_at\":" + String((int32_t)pHitAt) + "},\"move\":{\"run\":" + String(moveRun ? 1 : 0) + ",\"done\":" + String((int32_t)mvDone) + ",\"r\":" + String((int32_t)mpos[0]) +
@@ -924,7 +936,7 @@ void otaDone() {
 void setup() {
   ledMux = xSemaphoreCreateMutex();
   Serial.begin(115200);
-  Serial.println("\nbig-fw 2.9: no pins driven except the motor drivers' serial line (17/18)");
+  Serial.println("\nbig-fw 3.0: no pins driven except the motor drivers' serial line (17/18)");
   pat = (Pt*)malloc(sizeof(Pt) * MAXPTS);   // 96 KB, taken before Wi-Fi fragments the heap
   tmcMux = xSemaphoreCreateMutex();
   loadState();

@@ -67,6 +67,23 @@ def _get_models():
         return _models['lm'], _models['seg']
 
 
+MIN_FACE_SKIN = 0.3      # mean face-skin confidence inside the landmark outline (people measured 0.58-0.91, the dog 0.02)
+MAX_FACE_BACKGROUND = 0.45   # mean background confidence there (people 0.02-0.04, the dog 0.85)
+
+
+def looks_human(conf, L):
+    """True when the area under the face landmarks L (pixels) is a person's face according to the segmenter's
+    confidence maps `conf` (0 background, 1 hair, 2 body skin, 3 face skin, 4 clothes, 5 other)."""
+    import cv2
+    H, W = conf.shape[1:]
+    mask = np.zeros((H, W), np.uint8)
+    cv2.fillConvexPoly(mask, cv2.convexHull(np.asarray(L)[:, :2].astype(np.int32)), 1)
+    inside = mask.astype(bool)
+    if not inside.any():
+        return False
+    return float(conf[3][inside].mean()) >= MIN_FACE_SKIN and float(conf[0][inside].mean()) <= MAX_FACE_BACKGROUND
+
+
 def _detect(rgb):
     import mediapipe as mp
     lm, seg = _get_models()
@@ -79,6 +96,12 @@ def _detect(rgb):
             return None, None
         sr = seg.segment(im)
         conf = np.stack([m.numpy_view().astype(np.float32).reshape(H, W) for m in sr.confidence_masks])
+    # The landmark model also "finds" a face on a dog (a guest's chihuahua, 2026-11-26: drawn as a blocky person).
+    # A real face is mostly face skin under its landmarks; a pet is background or "other" there. Not human -> no face,
+    # and the caller draws the photo's subject instead.
+    faces = [L for L in faces if looks_human(conf, L)]
+    if not faces:
+        return None, None
 
     # the guest's face: big and near the centre of the crop
     def score(L):

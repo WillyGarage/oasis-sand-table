@@ -150,3 +150,6 @@ input:focus,textarea:focus{outline:2px solid var(--gold);border-color:var(--gold
 .icw.big{width:56px;height:56px;border-radius:50%;background:var(--sand)}.mine .icw .spin.in{width:50%;height:auto}
 .mine.col .mtop>.icw.big{flex:0 0 56px;width:56px;height:56px}.mine.col .mtop>.icw.big .spin.in{width:26px;height:26px;aspect-ratio:auto}
 .two2{display:flex;gap:10px}.two2 .btn{flex:1;margin:0 0 8px}.two2 .btn small{display:block;font-weight:400;font-size:.8rem;color:var(--dim)}#banner .note{background:#fff6d6;color:#5b4a12;border-bottom:1px solid #e3d08a;padding:8px 14px;text-align:center;font-size:.92rem}
+
+.spotbox{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}.spotbox img{pointer-events:none;-webkit-user-drag:none}.spot{position:absolute;border:3px solid #e0a800;border-radius:50%;box-shadow:0 0 0 2000px #0007;pointer-events:none}
+.sizer{display:flex;align-items:center;gap:10px;margin:10px 2px 4px}.sizer span{font-size:.85rem;color:var(--dim)}.sizer input{flex:1;min-width:0;height:44px;margin:0;padding:0;accent-color:var(--green)}

@@ -494,7 +494,8 @@ def make_inputs(cur, holds, dirs, start_file):
     parts = dict(zone=zone, kind=kind, person_id=cur.get('person_id'), name=cur.get('name'), face=face_path,
                  interests=[(i.get('id'), i.get('v'), strokes_of(i.get('strokes'))) for i in ints],
                  centre_art=(None if 'centre_art' not in cur else [(i.get('key'), i.get('strokes')) for i in (cur.get('centre_art') or [])]),
-                 turn=turn, face_v=cur.get('face_v'), start=_last_row(start_file), blank=blank, clear_dir=clear_dir)
+                 turn=turn, face_v=cur.get('face_v'), start=_last_row(start_file), blank=blank, clear_dir=clear_dir,
+                 route='item-1' if not os.path.exists(os.path.join(CAP, 'items-old-route')) else 'old')
     key = hashlib.sha1(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()[:20]
     return dict(zone=zone, kind=kind, turn=turn, clear_dir=clear_dir, blank=blank, interests=interests, centre_art=centre_art, face_path=face_path,
                 name=cur.get('name') or '', key=key, parts=parts, start_file=start_file)
@@ -545,7 +546,8 @@ def build_with_fallback(inp, out, world, tag=''):
         try:
             b = t.build_turn(inp['zone'], kind, inp['name'], fp or None, ints, inp['start_file'], inp['clear_dir'], out, world=world, seed=seed,
                              allow_cartoon=fp is not False, turn=inp['turn'], centre_art=inp['centre_art'], skip_clear=inp['blank'],
-                             face_route=bool(inp.get('face_route')) and fp is not False)
+                             face_route=bool(inp.get('face_route')) and fp is not False,
+                             item_route=not os.path.exists(os.path.join(CAP, 'items-old-route')))   # Bill, 2026-11-26: draw each line once (tools/item_route.py)
         except Exception as e:
             log('  %sbuild failed (%s): %r' % (tag, why, e))
             continue

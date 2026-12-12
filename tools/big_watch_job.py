@@ -10,7 +10,14 @@ t0 = time.time(); last_pt, last_change, last_print = -1, time.time(), 0
 while True:
     s = status(); m, j = s['move'], s['job']
     if m['fault']:
-        get('/stop'); print('FAULT %d: %s' % (m['fault'], json.dumps(m)), flush=True); sys.exit(1)
+        # The stall alarms (faults 2, 3) already slow the ball to a stop on its path; a hard /stop on top of that cut it
+        # short from speed (a dead stop cost the arm 1,000 steps on 2026-11-22). Give the slowdown 10 s, then /stop.
+        t1 = time.time()
+        while m['run'] and time.time() - t1 < 10:
+            time.sleep(0.2); m = status()['move']
+        if m['run']:
+            get('/stop')
+        print('FAULT %d: %s' % (m['fault'], json.dumps(m)), flush=True); sys.exit(1)
     if not j['run'] and not m['run']:
         print('job ended: end %d, pt %d/%d, %.1f min, carriage %d, slip %d' % (j['end'], j['pt'], j['n'], (time.time() - t0) / 60, m['carriage'], m['slip_err']), flush=True)
         sys.exit(0 if j['end'] == 1 else 2)

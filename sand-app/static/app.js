@@ -234,7 +234,7 @@ async function handleFile(file) {
   }
   ph.sel = ph.boxes.length === 1 ? [0] : [];
   $('p-noneerr').textContent = '';
-  if (!ph.boxes.length) { setStage('none'); return; }
+  if (!ph.boxes.length) { spotStage(false); return; }
   setStage('faces'); renderFaces();
 }
 function renderFaces() {
@@ -274,12 +274,41 @@ async function showSand() {
   } catch (e) { setStage('faces'); renderFaces(); $('p-facesbusy').textContent = failMsg(e, "Couldn't send your photo"); }
   ph.busy = false; $('seesand').disabled = !ph.sel.length;
 }
-async function useMiddle() {
-  if (ph.busy) return; ph.busy = true; $('p-noneerr').textContent = '';
-  setStage('make');
+/* No person's face found (a pet, a profile, a statue), or the finder picked the wrong thing: the guest puts a circle
+   on the subject. Drag moves it, the slider sizes it. The server draws whatever is inside. */
+function spotStage(fromFaces) {
+  const cv = ph.cv, m = Math.min(cv.width, cv.height);
+  ph.spot = {x: cv.width / 2, y: cv.height / 2, s: .62 * m, from: !!fromFaces};
+  $('spot-sub').textContent = fromFaces ? 'Move the circle onto the face you want, a pet’s too, and we’ll draw it.'
+    : 'We didn’t spot a person’s face. Is it a pet? Move the circle onto their face and we’ll draw it.';
+  $('spotphoto').innerHTML = '<img src="' + cv.toDataURL('image/jpeg', .8) + '" alt="Your photo" draggable="false"><div class="spot" id="spot"></div>';
+  $('spotsize').value = 62; $('p-noneerr').textContent = '';
+  setStage('none'); drawSpot();
+}
+function drawSpot() {
+  const cv = ph.cv, s = ph.spot, el = $('spot'); if (!el || !s) return;
+  el.style.width = s.s / cv.width * 100 + '%'; el.style.height = s.s / cv.height * 100 + '%';
+  el.style.left = (s.x - s.s / 2) / cv.width * 100 + '%'; el.style.top = (s.y - s.s / 2) / cv.height * 100 + '%';
+}
+function spotPoint(e) { const r = $('spotphoto').getBoundingClientRect(), cv = ph.cv; return [(e.clientX - r.left) / r.width * cv.width, (e.clientY - r.top) / r.height * cv.height]; }
+let spotDrag = null;
+function spotDown(e) {
+  if (!ph.spot) return;
+  const p = spotPoint(e), s = ph.spot, inside = Math.hypot(p[0] - s.x, p[1] - s.y) <= s.s / 2;
+  spotDrag = inside ? [s.x - p[0], s.y - p[1]] : [0, 0];      // grab it where it is, or bring it to the finger
+  try { $('spotphoto').setPointerCapture(e.pointerId); } catch (x) {}
+  spotMoveTo(p); e.preventDefault();
+}
+function spotMoveTo(p) {
+  const cv = ph.cv, s = ph.spot;
+  s.x = Math.max(0, Math.min(cv.width, p[0] + spotDrag[0])); s.y = Math.max(0, Math.min(cv.height, p[1] + spotDrag[1]));
+  drawSpot();
+}
+async function useSpot() {
+  if (ph.busy || !ph.spot) return; ph.busy = true; $('p-noneerr').textContent = '';
+  const s = ph.spot; setStage('make');
   try {
-    const cv = ph.cv, side = Math.min(cv.width, cv.height);
-    await uploadCrops([await cropSquare(cv, cv.width / 2, cv.height / 2, side)]);
+    await uploadCrops([await cropSquare(ph.cv, s.x, s.y, s.s * 1.12)]);     // a little air around the circle
     afterPhoto();
   } catch (e) { setStage('none'); $('p-noneerr').textContent = failMsg(e, "Couldn't send your photo"); }
   ph.busy = false;
@@ -760,7 +789,8 @@ const acts = {
     renderFaces();
   },
   showSand: showSand,
-  useMiddle: useMiddle,
+  useSpot: useSpot,
+  spotMode: () => spotStage(true),
   addInterest: addInterest,
   editRow: el => { editing = +el.dataset.id; removing = null; editErr = ''; editVal = IN[editing] ? IN[editing].label : ''; renderMine(); const e = $('edit'); if (e) { e.focus(); e.select(); } },
   cancelEdit: () => { editing = null; editErr = ''; renderMine(); },
@@ -801,6 +831,10 @@ $('pad-name').addEventListener('input', () => { if ($('pad-hint').dataset.err) p
 $('pad-name').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
 $('body').addEventListener('input', e => { if (e.target.id === 'edit') editVal = e.target.value; });
 $('body').addEventListener('keydown', e => { if (e.target.id === 'edit' && e.key === 'Enter') saveEdit(editing); if (e.target.id === 'newname' && e.key === 'Enter' && !$('newgo').disabled) acts.newDone(); });
+$('spotphoto').addEventListener('pointerdown', spotDown);
+$('spotphoto').addEventListener('pointermove', e => { if (spotDrag) { spotMoveTo(spotPoint(e)); e.preventDefault(); } });
+['pointerup', 'pointercancel'].forEach(t => $('spotphoto').addEventListener(t, () => { spotDrag = null; }));
+$('spotsize').addEventListener('input', e => { if (ph.spot) { ph.spot.s = e.target.value / 100 * Math.min(ph.cv.width, ph.cv.height); drawSpot(); } });
 ['file', 'cam'].forEach(id => $(id).addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; handleFile(f); }));
 
 /* ---------- boot ---------- */

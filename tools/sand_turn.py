@@ -221,7 +221,7 @@ def _face_unit(r):
     return _fit(arrs, lambda w, h_, p: 1.0 / max(h_, w / 1.15), tol=0.25 / 150.0)       # bounding box height <= 1, centred
 
 
-def _place_picture(arrs, d, side_angles, face_pts, strip, other=None):
+def _place_picture(arrs, d, side_angles, face_pts, strip, other=None, nb=None):
     """Upright picture (strokes y up) of diameter d pushed out along each direction until its outermost point touches the centre circle.
     Returns the best candidate (largest clearance, lower is better) as dict(strokes, entry, angle, gap) or None."""
     from shapely.geometry import MultiPoint
@@ -249,6 +249,10 @@ def _place_picture(arrs, d, side_angles, face_pts, strip, other=None):
         if other is not None:
             g = min(g, MultiPoint(w[::2]).distance(other))
         if g < u.GAP_MIN:
+            continue
+        # 2026-11-26: keep clear of drawings in the zones around the centre too (8 mm, as for the face). Before, a picture could
+        # land 2.7 mm from an inner slice's drawing, the turn failed its checks, and the fallback dropped the guest's FACE (Alex).
+        if nb is not None and MultiPoint(w[::2]).distance(nb) < 8.0:
             continue
         score = min(g, 25.0) - 0.04 * float(off[1])
         if best is None or score > best['score']:
@@ -308,8 +312,8 @@ def _centre_layout(person, name, nb=None):
             for cy in feas[hh]:
                 pp = allu * hh + np.array([0.0, cy])
                 for d in (60.0, 55.0, 50.0, 45.0):
-                    left = _place_picture(art[keys[0]](), d, range(150, 266, 3), pp, strip) if keys[0] else None
-                    right = _place_picture(art[keys[1]](), d, range(275, 391, 3), pp, strip, other=left['poly'] if left else None) if keys[1] else None
+                    left = _place_picture(art[keys[0]](), d, range(150, 266, 3), pp, strip, nb=nbm) if keys[0] else None
+                    right = _place_picture(art[keys[1]](), d, range(275, 391, 3), pp, strip, other=left['poly'] if left else None, nb=nbm) if keys[1] else None
                     if (left or not keys[0]) and (right or not keys[1]):
                         found = (hh, cy, [(k_, d, c_) for k_, c_ in ((keys[0], left), (keys[1], right)) if c_])
                         break
@@ -775,18 +779,33 @@ def _build_turn_inner(zone_name, kind, name, face_path, interests_strokes, start
 # between strokes along anything already drawn, and hops longer than ~6 mm are a last resort.  Meant for faces from
 # tools/face_small.py (parts built to touch); with the app's face_art strokes it still shortens the stray lines a lot.
 # Off (the default) = byte-for-byte the old behaviour: item_walk is not touched.
-def build_turn(zone_name, kind, name, face_path, interests_strokes, start_file, clear_dir, out_dir, world=None, seed=5, _name_h=22.0, allow_cartoon=True, holiday='thanksgiving', turn=None, centre_art=None, skip_clear=False, face_route=False):
-    """See _build_turn_inner.  face_route: see the note above (default off)."""
+# item_route=True (OPTIONAL, DEFAULT OFF, 2026-11-26): tours PICTURES and FACES with tools/item_route.walk, a closed tour that
+# draws each line once and retraces only the minimum (route inspection), instead of out-and-back.  Takes precedence over
+# face_route for faces; if it ever raises, that item falls back to the walker it replaced.  Off = exactly the code above.
+def build_turn(zone_name, kind, name, face_path, interests_strokes, start_file, clear_dir, out_dir, world=None, seed=5, _name_h=22.0, allow_cartoon=True, holiday='thanksgiving', turn=None, centre_art=None, skip_clear=False, face_route=False, item_route=False):
+    """See _build_turn_inner.  face_route, item_route: see the notes above (both default off)."""
     args = (zone_name, kind, name, face_path, interests_strokes, start_file, clear_dir, out_dir)
     kw = dict(world=world, seed=seed, _name_h=_name_h, allow_cartoon=allow_cartoon, holiday=holiday, turn=turn, centre_art=centre_art,
               skip_clear=skip_clear)
-    if not face_route:
+    if not face_route and not item_route:
         return _build_turn_inner(*args, **kw)
-    import face_route as fr
     orig = u.item_walk
+    walk = orig
+    if face_route:
+        import face_route as fr
 
-    def walk(strokes, entry, kind_):
-        return fr.face_walk(strokes, entry, kind_) if kind_ == 'face' else orig(strokes, entry, kind_)
+        def walk(strokes, entry, kind_):
+            return fr.face_walk(strokes, entry, kind_) if kind_ == 'face' else orig(strokes, entry, kind_)
+    if item_route:
+        import item_route as ir
+
+        def walk(strokes, entry, kind_, _prev=walk):
+            if kind_ in ('face', 'icon'):
+                try:
+                    return ir.walk(strokes, entry, kind_)
+                except Exception as e:                       # never lose a turn to the new router
+                    sys.stderr.write('item_route failed on a %s (%r); using the previous tour\n' % (kind_, e))
+            return _prev(strokes, entry, kind_)
     u.item_walk = walk
     try:
         return _build_turn_inner(*args, **kw)

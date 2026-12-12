@@ -148,7 +148,14 @@ def add_person(state, pid):
     """A newcomer goes behind every never-featured person and ahead of everyone already featured."""
     if pid in state['queue']:
         return
-    _p(state, pid)
+    rec = _p(state, pid)
+    # Start level with the least-featured person already here. Turn counts run from the last whole-table clear, so
+    # without this a late joiner (0 turns against everyone's 10) took the centre every other turn until they had
+    # caught up (a guest on 2026-11-26: turns 460, 462, 464, 466). They still go first once: never featured.
+    others = [state['people'][str(q)] for q in state['queue'] if str(q) in state['people']]
+    for k in ('c', 's'):
+        rec[k + '0'] = min((o[k] + o.get(k + '0', 0) for o in others), default=0)
+    rec['c0'] = max(0, rec['c0'] - 1)      # one turn short of the least-featured: their first centre turn comes next
     idx = 0
     for i, q in enumerate(state['queue']):
         if featured(state, q) == 0:
@@ -183,7 +190,8 @@ def _best(state, cands, kind):
             return p
     best = None
     for p in cands:
-        c = state['people'][str(p)][kind]
+        rec = state['people'][str(p)]
+        c = rec[kind] + rec.get(kind + '0', 0)       # turns since the last clear, plus the head start given on joining
         if best is None or c < best[0]:
             best = (c, p)
     return best[1] if best else None
@@ -399,6 +407,7 @@ def reset_table(state):
     state['zones'] = {z: {'person_id': None, 'interest_ids': [], 'dirty': False} for z in ZONES}
     for rec in state['people'].values():
         rec['c'] = rec['s'] = 0
+        rec['c0'] = rec['s0'] = 0
     state['last_drawn'] = {}
     state['last_kind'] = None
     state['last_end'] = None

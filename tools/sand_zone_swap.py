@@ -40,7 +40,8 @@ MARG = 2.0                                 # clear stays this far inside every b
 # inward spirals end this far from the centre (Bill's photo, 2026-11-26: ending at 7.5 mm left a bare, scraped disc ~28 mm across in the
 # middle; the groove is ~13 mm wide, so the last tight laps ploughed the gathered sand back out. 12 mm: the last lap still passes
 # within half a groove of the centre, and the sand it gathers stays in the middle)
-IN_END_MM = 12.0
+IN_END_MM = 5.0                            # Bill, 2026-12-02: go all the way to the centre (the 12 mm end left an untouched
+                                           # inch-wide disc); 5 mm is the firmware's floor (800 steps off the centre stop)
 MAXPTS = 11500
 f0, f1, RO = u.f0, u.f1, u.RO
 P = u.P

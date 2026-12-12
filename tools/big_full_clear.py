@@ -34,8 +34,9 @@ def watch(stall):
         raise SystemExit('stopped (watcher exit %d)' % r.returncode)
 
 
-# an inward spiral ends 12 mm from the centre, not at it: its last tight laps scraped a bare disc in the middle (Bill's photo, 2026-11-26)
-start, frm, to = ('1', 1, 12.0 / mm) if d == 'in' else (str(1000 / cfg['rmax']), 0, 1)
+# an inward spiral runs all the way in (Bill, 2026-12-02: "remove the logic that makes it not go to the center"; the 12 mm end of
+# 2026-11-26 left an untouched disc about an inch across). The firmware keeps it 5 mm (800 steps) off the centre stop.
+start, frm, to = ('1', 1, 0) if d == 'in' else (str(1000 / cfg['rmax']), 0, 1)
 get('/goto?th=0&rho=%s' % start); watch(5)
 time.sleep(1.5)
 t0 = time.time()

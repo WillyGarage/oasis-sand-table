@@ -948,3 +948,30 @@ def test_feature_needs_a_joined_person_and_is_dropped_on_removal():
     if cur and cur['person_id'] == 2 and cur['zone'] == 'centre':    # already drawing there: nothing to add
         S.feature(st, 2, ['centre'])
         assert st['forced'] == []
+
+
+def test_a_late_joiner_does_not_take_the_centre_every_other_turn():
+    """Counts run from the last table clear. Someone who joins after 40 turns goes first once, then waits like everyone."""
+    for n in (7, 13):                                   # the centre-only cycle (N <= 10) and the alternating one
+        st, info = make(n, auto=False)
+        t = 0
+        for _ in range(40):
+            t = go(st, info, t) + 300
+        new = n + 1
+        info[new] = {'name': 'Late', 'faces': 0, 'interests': [999]}
+        S.add_person(st, new)
+        centre, drawn = [], []
+        for _ in range(60):
+            t = go(st, info, t) + 300
+            cur = st['current']
+            if cur['kind'] == 'draw':
+                drawn.append(cur['person_id'])
+                if cur['zone'] == 'centre':
+                    centre.append(cur['person_id'])
+        assert new in drawn[:2], (n, drawn)             # featured promptly, in a slice or the centre
+        if n <= 10:
+            assert new in centre[:2], (n, centre)       # and with a table that is not full, in the centre straight after
+        turns = centre[:2 * (n + 1)].count(new)         # two full rounds of the centre
+        assert turns <= 3, (n, centre)
+        counts = [centre.count(p) for p in range(1, n + 2)]
+        assert max(counts) - min(counts) <= 2, (n, counts)
